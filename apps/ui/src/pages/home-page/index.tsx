@@ -33,9 +33,7 @@ const HomePage: FC<Props> = ({ filter = DownloadFilter.list }) => {
   const { t } = useTranslation();
   const newFormRef = useRef<DownloadFormRef>(null);
   const homeId = useId();
-  const { lastIsBatch, lastDownloadTypes } = useConfigStore(
-    useShallow(downloadFormSelector),
-  );
+  const { lastIsBatch } = useConfigStore(useShallow(downloadFormSelector));
 
   const { pagination, total, mutate, setPage, setPageSize } = useTasks(filter);
   const { envPath } = useEnvPath();
@@ -58,7 +56,6 @@ const HomePage: FC<Props> = ({ filter = DownloadFilter.list }) => {
     tdApp.onEvent(CLICK_DOWNLOAD);
     const item: DownloadFormItem = {
       batch: lastIsBatch,
-      type: lastDownloadTypes,
     };
     newFormRef.current?.openModal(item);
   });
