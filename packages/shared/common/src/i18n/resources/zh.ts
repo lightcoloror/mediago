@@ -108,6 +108,10 @@ export const zh = {
   smartCleanResult: "清洗结果",
   smartCleanTypeCounts: "任务类型",
   smartCleanSkippedReasons: "过滤原因",
+  smartCleanStrategies: "处理策略",
+  smartCleanQualityGate: "质量提示",
+  smartCleanQualityGateDefault:
+    "下载后检查文件大小、可播放性、时长和音视频轨道；异常结果不会自动视为完整视频。",
   videoLink: "视频链接",
   pleaseEnterVideoLink: "请输入站点视频链接",
   videoName: "视频名称",

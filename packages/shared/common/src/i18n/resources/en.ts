@@ -116,6 +116,10 @@ export const en = {
   smartCleanResult: "Clean result",
   smartCleanTypeCounts: "Task types",
   smartCleanSkippedReasons: "Skipped reasons",
+  smartCleanStrategies: "Processing strategy",
+  smartCleanQualityGate: "Quality check",
+  smartCleanQualityGateDefault:
+    "After downloading, verify file size, playback, duration, and media tracks before accepting the result.",
   videoLink: "Video link",
   pleaseEnterVideoLink: "Enter a video link",
   videoName: "Video name",

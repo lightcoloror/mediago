@@ -90,8 +90,11 @@ interface OrchestratorMediaGoPlanResponse {
     label?: string;
     skipped_reason_labels?: Record<string, string>;
     skipped_reasons?: Record<string, number>;
+    strategy_labels?: Record<string, string>;
+    strategy_counts?: Record<string, number>;
     type_labels?: Record<string, string>;
     type_counts?: Record<string, number>;
+    quality_gate?: string;
   };
   input_count?: number;
   item_count?: number;
@@ -527,6 +530,21 @@ export default forwardRef<DownloadFormRef, DownloadFormProps>(
                     smartPlanSummary.summary?.skipped_reasons,
                     smartPlanSummary.summary?.skipped_reason_labels,
                   ),
+                },
+                {
+                  key: "strategies",
+                  label: t("smartCleanStrategies"),
+                  children: formatSmartCountMap(
+                    smartPlanSummary.summary?.strategy_counts,
+                    smartPlanSummary.summary?.strategy_labels,
+                  ),
+                },
+                {
+                  key: "quality-gate",
+                  label: t("smartCleanQualityGate"),
+                  children:
+                    smartPlanSummary.summary?.quality_gate ||
+                    t("smartCleanQualityGateDefault"),
                 },
               ]}
             />
