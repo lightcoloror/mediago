@@ -6,6 +6,7 @@ import {
 import { useAsyncEffect, useMemoizedFn } from "ahooks";
 import {
   App,
+  Alert,
   AutoComplete,
   Button,
   Descriptions,
@@ -27,6 +28,8 @@ import { downloadFormSelector, useConfigStore } from "@/store/config";
 import { tdApp, urlDownloadType } from "@/utils";
 import { DownloadTask, DownloadType } from "@mediago/shared-common";
 import { BatchUrlTextarea } from "./batchurl-textarea";
+import { isM4sSource } from "@/utils/url";
+import { resolvePageImportPlan } from "@/utils/page-import";
 
 const { TextArea } = Input;
 const ORCHESTRATOR_API_BASE = (
@@ -268,6 +271,7 @@ export default forwardRef<DownloadFormRef, DownloadFormProps>(
       }
 
       const response = await fetch(ORCHESTRATOR_MEDIAGO_PLAN_ENDPOINT, {
+        signal: AbortSignal.timeout(5000),
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -281,9 +285,6 @@ export default forwardRef<DownloadFormRef, DownloadFormProps>(
 
       const payload =
         (await response.json()) as OrchestratorMediaGoPlanResponse;
-      if (!payload.payload?.tasks?.length) {
-        throw new Error(t("smartCleanNoLinks"));
-      }
       return payload;
     });
 
@@ -318,7 +319,11 @@ export default forwardRef<DownloadFormRef, DownloadFormProps>(
 
     const handleSmartCleanDownload = useMemoizedFn(async () => {
       try {
-        const payload = await getSmartMediaGoPlan();
+        const payload = (await resolvePageImportPlan(
+          getSmartMediaGoPlan,
+          () => getFormItems(false),
+          new AbortController().signal,
+        )) as OrchestratorMediaGoPlanResponse;
         const { headers, folder } = form.getFieldsValue();
         const tasks: Omit<DownloadTask, "id">[] = (
           payload.payload?.tasks || []
@@ -353,13 +358,17 @@ export default forwardRef<DownloadFormRef, DownloadFormProps>(
       });
     });
 
-    const getFormItems = useMemoizedFn(async () => {
-      const values = form.getFieldsValue();
-      const { batch } = values;
+    const getFormItems = useMemoizedFn(
+      async (preferPlan = true): Promise<Omit<DownloadTask, "id">[]> => {
+        const values = form.getFieldsValue();
+        const { batch } = values;
 
-      if (values.type === AUTO_DOWNLOAD_TYPE) {
-        try {
-          const payload = await getSmartMediaGoPlan();
+        if (preferPlan && values.type === AUTO_DOWNLOAD_TYPE) {
+          const payload = (await resolvePageImportPlan(
+            getSmartMediaGoPlan,
+            () => getFormItems(false),
+            new AbortController().signal,
+          )) as OrchestratorMediaGoPlanResponse;
           const plannedTasks = payload.payload?.tasks || [];
           setSmartPlannedTasks(plannedTasks);
           setSmartPlanSummary(payload);
@@ -383,57 +392,55 @@ export default forwardRef<DownloadFormRef, DownloadFormProps>(
               },
             ];
           }
-        } catch {
-          // Keep MediaGo usable when the local orchestrator is not running.
         }
-      }
-      if (batch) {
-        const {
-          batchList = "",
-          headers,
-          type = AUTO_DOWNLOAD_TYPE,
-        } = form.getFieldsValue();
-        const plannedTaskByUrl = new Map(
-          smartPlannedTasks.map((task) => [task.url, task]),
-        );
+        if (batch) {
+          const {
+            batchList = "",
+            headers,
+            type = AUTO_DOWNLOAD_TYPE,
+          } = form.getFieldsValue();
+          const plannedTaskByUrl = new Map(
+            smartPlannedTasks.map((task) => [task.url, task]),
+          );
 
-        const tasks: Omit<DownloadTask, "id">[] = await Promise.all(
-          batchList.split("\n").map(async (line: string) => {
-            const [url, customName, folder] = line.trim().split(" ");
-            const plannedTask = plannedTaskByUrl.get(url.trim());
-            return {
-              url: url.trim(),
-              name: customName?.trim() || plannedTask?.name || "",
-              headers: headers || plannedTask?.headers,
-              type:
-                plannedTask?.type ||
-                (type === AUTO_DOWNLOAD_TYPE ? urlDownloadType(url) : type),
-              folder: folder || plannedTask?.folder,
-            };
-          }),
-        );
+          const tasks: Omit<DownloadTask, "id">[] = await Promise.all(
+            batchList.split("\n").map(async (line: string) => {
+              const [url, customName, folder] = line.trim().split(" ");
+              const plannedTask = plannedTaskByUrl.get(url.trim());
+              return {
+                url: url.trim(),
+                name: customName?.trim() || plannedTask?.name || "",
+                headers: headers || plannedTask?.headers,
+                type:
+                  plannedTask?.type ||
+                  (type === AUTO_DOWNLOAD_TYPE ? urlDownloadType(url) : type),
+                folder: folder || plannedTask?.folder,
+              };
+            }),
+          );
 
-        return tasks;
-      } else {
-        const {
-          name = "",
-          url = "",
-          headers,
-          type = AUTO_DOWNLOAD_TYPE,
-          folder,
-        } = form.getFieldsValue();
+          return tasks;
+        } else {
+          const {
+            name = "",
+            url = "",
+            headers,
+            type = AUTO_DOWNLOAD_TYPE,
+            folder,
+          } = form.getFieldsValue();
 
-        const task: Omit<DownloadTask, "id"> = {
-          name,
-          url,
-          headers,
-          type: type === AUTO_DOWNLOAD_TYPE ? urlDownloadType(url) : type,
-          folder,
-        };
+          const task: Omit<DownloadTask, "id"> = {
+            name,
+            url,
+            headers,
+            type: type === AUTO_DOWNLOAD_TYPE ? urlDownloadType(url) : type,
+            folder,
+          };
 
-        return [task];
-      }
-    });
+          return [task];
+        }
+      },
+    );
 
     return (
       <Modal
@@ -497,6 +504,25 @@ export default forwardRef<DownloadFormRef, DownloadFormProps>(
         >
           <Form.Item name="id" hidden>
             <Input />
+          </Form.Item>
+          <Form.Item noStyle shouldUpdate>
+            {(formInstance) => {
+              const value = formInstance.getFieldValue("batch")
+                ? formInstance.getFieldValue("batchList")
+                : formInstance.getFieldValue("url");
+              const hasM4s = String(value || "")
+                .split(/\r?\n/)
+                .some((line) => isM4sSource(line.trim().split(/\s+/)[0]));
+              return hasM4s ? (
+                <Alert
+                  type="warning"
+                  showIcon
+                  title="检测到 M4S 音视频轨或分片"
+                  description="可按直链下载此文件，但不保证包含完整音视频，可能无声或无法单独播放。需要完整视频请使用原始视频页面链接。"
+                  style={{ marginBottom: 12 }}
+                />
+              ) : null;
+            }}
           </Form.Item>
           {smartPlanSummary && (
             <Descriptions
