@@ -121,7 +121,6 @@ func (d *DownloaderSvc) buildArgs(p DownloadParams, s schema.Schema) []string {
 	return out
 }
 
-
 // SanitizeFilename strips or replaces characters that filesystems — chiefly
 // Windows — reject or misinterpret when they appear in a filename. It is
 // intentionally aggressive enough to be safe across Windows, macOS, and
@@ -233,6 +232,7 @@ func (d *DownloaderSvc) Download(ctx context.Context, p DownloadParams, cb Callb
 
 	// build command-line arguments
 	args := d.buildArgs(p, schema)
+	args = mediaOnlyArgs(p.Type, args)
 	logger.Debug("Command arguments built",
 		zap.String("id", string(p.ID)),
 		zap.Strings("args", args))
@@ -307,6 +307,10 @@ func (d *DownloaderSvc) Download(ctx context.Context, p DownloadParams, cb Callb
 		return err
 	}
 
+	d.archiveSubtitles(ctx, p, bin, d.buildArgs(p, schema), cb)
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	logger.Info("Download completed successfully",
 		zap.String("id", string(p.ID)))
 	return nil
